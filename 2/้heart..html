@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blood Love Code</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #000;
+            overflow: hidden;
+            font-family: 'Courier New', Courier, monospace;
+       
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        #overlay-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 2;
+            color: rgba(255, 20, 147, 0.8);
+            font-size: 4rem;
+            font-weight: bold;
+            text-shadow: 0 0 10px rgba(255, 20, 147, 0.5), 0 0 20px rgba(255, 0, 85, 0.5);
+            pointer-events: none;
+            opacity: 0;
+            animation: fadeInOut 4s infinite alternate;
+        }
+
+        @keyframes fadeInOut {
+            0% {
+                opacity: 0.1;
+            }
+
+            100% {
+                opacity: 0.8;
+            }
+        }
+
+       .shake {
+    animation: shakeScreen 1s;
+}
+
+@keyframes shakeScreen {
+    0% { transform: translate(0, 0); }
+    10% { transform: translate(-60px, 50px); }
+    20% { transform: translate(60px, -50px); }
+    30% { transform: translate(-80px, -60px); }
+    40% { transform: translate(80px, 60px); }
+    50% { transform: translate(-100px, 70px); }
+    60% { transform: translate(100px, -70px); }
+    70% { transform: translate(-80px, 60px); }
+    80% { transform: translate(80px, -60px); }
+    90% { transform: translate(-40px, 30px); }
+    100% { transform: translate(0, 0); }
+}
+
+#overlay-text {
+    position: fixed; /* เปลี่ยนจาก absolute */
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 10;
+    font-size: 4rem;
+    font-weight: bold;
+    color: white; /* เปลี่ยนเป็นสีขาว */
+    text-align: center;
+    pointer-events: none;
+}
+
+#overlay-text span {
+    display: inline-block;
+    transition: all 1.2s ease-out;
+}
+
+/* ตอนแตก */
+.explode span {
+    opacity: 0;
+    text-shadow:
+        0 0 10px white,
+        0 0 20px white,
+        0 0 40px #00ffff,
+        0 0 80px #00ffff;
+}
+.explode span:nth-child(1) { transform: translate(-400px, -300px) scale(1.5) rotate(-45deg); }
+.explode span:nth-child(2) { transform: translate(350px, -250px) scale(1.4) rotate(30deg); }
+.explode span:nth-child(3) { transform: translate(-450px, 200px) scale(1.6) rotate(60deg); }
+.explode span:nth-child(4) { transform: translate(400px, 250px) scale(1.5) rotate(-60deg); }
+.explode span:nth-child(5) { transform: translate(-300px, 350px) scale(1.7) rotate(90deg); }
+.explode span:nth-child(6) { transform: translate(450px, -350px) scale(1.5) rotate(-90deg); }
+.explode span:nth-child(7) { transform: translate(-500px, 100px) scale(1.6) rotate(120deg); }
+.explode span:nth-child(8) { transform: translate(480px, 200px) scale(1.5) rotate(-120deg); }
+.explode span:nth-child(9) { transform: translate(-250px, -400px) scale(1.7) rotate(180deg); }
+.explode span:nth-child(10){ transform: translate(420px, -300px) scale(1.5) rotate(-180deg); }
+    </style>
+</head>
+
+<body>
+    <div id="canvas-container">
+        <canvas id="matrix"></canvas>
+    </div>
+    <div id="overlay-text">
+    <span>1</span>
+    <span> </span>
+    <span>M</span>
+    <span>O</span>
+    <span>N</span>
+    <span>T</span>
+    <span>H</span>
+</div>
+
+    <script>
+
+        const canvas = document.getElementById('matrix');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // "Blood Love" characters
+        const words = ['I', 'L', 'O', 'V', 'E', 'Y', 'O', 'U', '♥', '♡'];
+
+        const fontSize = 10;
+        let columns = Math.ceil(canvas.width / fontSize);
+
+        let drops = [];
+        for (let x = 0; x < columns; x++) {
+            drops[x] = Math.random() * canvas.height;
+        }
+
+        window.addEventListener('resize', () => {
+            columns = Math.ceil(canvas.width / fontSize);
+            drops = [];
+            for (let x = 0; x < columns; x++) {
+                // Initialize drops on resize scattered around
+                drops[x] = Math.random() * canvas.height;
+            }
+        });
+
+        // Colors palette to reflect "Blood Love"
+        const colors = [
+            '#ff0055', // Bright Pinkish Red
+            '#ff1493', // Deep Pink
+            '#c71585', // Medium Violet Red
+            '#e60000', // Red
+            '#8b0000', // Dark Red
+            '#ffb6c1', // Light Pink
+        ];
+
+        function draw() {
+            // Shadow behind the text for trail effect
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.font = 'bold ' + fontSize + 'px "Courier New"';
+
+            for (let i = 0; i < drops.length; i++) {
+                // Pick a random character
+                const text = words[Math.floor(Math.random() * words.length)];
+
+                // Determine color based on position in the drop to create a glowing head
+                let color;
+                const randColor = Math.random();
+                if (randColor > 0.95) {
+                    color = '#ffffff'; // Occasional white flash
+                } else if (randColor > 0.85) {
+                    color = '#ff6699'; // Bright pink
+                } else {
+                    color = colors[Math.floor(Math.random() * (colors.length - 1))];
+                }
+
+                ctx.fillStyle = color;
+
+                // Add a glowing effect for some characters
+                if (Math.random() > 0.98) {
+                    ctx.shadowBlur = 10;
+                    ctx.shadowColor = color;
+                } else {
+                    ctx.shadowBlur = 0;
+                }
+
+                ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+
+                // Sending the drop back to the top randomly
+                if (drops[i] * fontSize > canvas.height && Math.random() > 0.90) {
+                    drops[i] = 0;
+                }
+
+                // Move the drop down
+                drops[i]++;
+            }
+        }
+
+        // Run the animation
+        setInterval(draw, 25);
+
+        setTimeout(() => {
+
+    document.body.classList.add("shake");
+    document.getElementById("overlay-text").classList.add("explode");
+
+    setTimeout(() => {
+        window.location.href = "index.html";
+    }, 2000);
+
+}, 5000);
+
+setTimeout(() => {
+ document.body.classList.add("shake");
+
+    // ถ้าจะเปลี่ยนหน้าหลังสั่นครบ 2 วิ
+    setTimeout(() => {
+        window.location.href = "index.html"; 
+    }, 1000); // ต้องเท่ากับเวลา animation 2s
+
+}, 5000); // 5000 = 5 วินาที
+
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Heart Gallery</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000000;
+            /* Darker tone matching pink/pastel theme */
+            font-family: 'Cinzel', 'Times New Roman', serif;
+            user-select: none;
+            color: #fff7f8;
+            /* Pastel pink */
+        }
+
+        #title {
+            position: absolute;
+            top: 40px;
+            width: 100%;
+            text-align: center;
+            font-size: 2.5rem;
+            letter-spacing: 8px;
+            text-shadow: 0 0 10px rgba(255, 182, 193, 0.5), 0 0 20px rgba(255, 182, 193, 0.3);
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+    </style>
+    <!-- Include Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Include OrbitControls -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Include GSAP for animations -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+
+</head>
+
+<body>
+    <div id="title">NENE RAK 2 NA</div>
+    <!-- UI completely removed -->
+    <div id="canvas-container"></div>
+
+    <script>
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x0d0a10, 0.015);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 0, 30); // Start far out to see the heart
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 1.0;
+        controls.enableZoom = true;
+        controls.minDistance = 2; // Allow zooming in close
+        controls.maxDistance = 50;
+        controls.target.set(0, 0, 0);
+
+        // Particle System Elements
+        const particleCount = 12000;
+        const geometry = new THREE.BufferGeometry();
+        const heartPositions = new Float32Array(particleCount * 3);
+        const scatteredPositions = new Float32Array(particleCount * 3);
+        const currentPositions = new Float32Array(particleCount * 3);
+        const sizes = new Float32Array(particleCount);
+
+        // Function for 3D Heart formula rejection sampling
+        function getHeartPosition() {
+            let x, y, z;
+            while (true) {
+                x = (Math.random() - 0.5) * 3.0; // range ~[-1.5, 1.5]
+                y = (Math.random() - 0.5) * 3.0;
+                z = (Math.random() - 0.5) * 3.0;
+
+                const x2 = x * x;
+                const y2 = y * y;
+                const z2 = z * z;
+
+                // standard 3d heart formula: (x^2 + (9/4)y^2 + z^2 - 1)^3 - x^2 z^3 - (9/80) y^2 z^3 < 0
+                // We map z -> y to make it stand up correctly in ThreeJS (Y is up).
+                const a = x2 + 2.25 * z2 + y2 - 1;
+                const val = (a * a * a) - (x2 * y2 * y) - (0.1125 * z2 * y2 * y);
+
+                if (val <= 0.0) {
+                    const scale = 8.5; // Heart size
+                    return { x: x * scale, y: y * scale, z: z * scale };
+                }
+            }
+        }
+
+        function getScatteredPosition() {
+            // Scattered blurry cloud
+            const range = 50;
+            const r = range * Math.cbrt(Math.random());
+            const theta = Math.random() * 2 * Math.PI;
+            const phi = Math.acos(2 * Math.random() - 1);
+
+            return {
+                x: r * Math.sin(phi) * Math.cos(theta),
+                y: r * Math.sin(phi) * Math.sin(theta),
+                z: r * Math.cos(phi)
+            };
+        }
+
+        for (let i = 0; i < particleCount; i++) {
+            // --- Heart Shape Math ---
+            const hPos = getHeartPosition();
+            heartPositions[i * 3] = hPos.x;
+            heartPositions[i * 3 + 1] = hPos.y;
+            heartPositions[i * 3 + 2] = hPos.z;
+
+            // --- Scattered Cloud Math ---
+            const sPos = getScatteredPosition();
+            scatteredPositions[i * 3] = sPos.x;
+            scatteredPositions[i * 3 + 1] = sPos.y;
+            scatteredPositions[i * 3 + 2] = sPos.z;
+
+            // --- Init State (Heart) ---
+            currentPositions[i * 3] = hPos.x;
+            currentPositions[i * 3 + 1] = hPos.y;
+            currentPositions[i * 3 + 2] = hPos.z;
+
+            sizes[i] = Math.random();
+        }
+
+        geometry.setAttribute('position', new THREE.BufferAttribute(currentPositions, 3));
+        geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+
+        // Create glowing point texture 
+        function createPointTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+            gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+            gradient.addColorStop(0.2, 'rgba(255, 182, 193, 0.8)'); // Pastel pink tint
+            gradient.addColorStop(0.5, 'rgba(255, 105, 180, 0.3)'); // Pink fade
+            gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, 64, 64);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        const pointTexture = createPointTexture();
+
+        const particleMaterial = new THREE.ShaderMaterial({
+            uniforms: {
+                color: { value: new THREE.Color(0xffb6c1) }, // Pastel Pink
+                pointTexture: { value: pointTexture },
+                time: { value: 0.0 }
+            },
+            vertexShader: `
+                attribute float aSize;
+                varying float vSize;
+                uniform float time;
+                void main() {
+                    vSize = aSize;
+                    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                    gl_PointSize = (12.0 * aSize + (sin(time * 3.0 + position.y) * 3.0)) * (20.0 / -mvPosition.z);
+                    gl_Position = projectionMatrix * mvPosition;
+                }
+            `,
+            fragmentShader: `
+                uniform vec3 color;
+                uniform sampler2D pointTexture;
+                varying float vSize;
+                void main() {
+                    gl_FragColor = vec4(color, 1.0) * texture2D(pointTexture, gl_PointCoord);
+                }
+            `,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            transparent: true
+        });
+
+        const particleSystem = new THREE.Points(geometry, particleMaterial);
+        scene.add(particleSystem);
+
+        const starCount = 2000;
+const starGeometry = new THREE.BufferGeometry();
+const starPositions = new Float32Array(starCount * 3);
+
+for (let i = 0; i < starCount; i++) {
+    const i3 = i * 3;
+
+    // กระจายทั่วฉากกว้าง ๆ
+    starPositions[i3] = (Math.random() - 0.5) * 400;
+    starPositions[i3 + 1] = (Math.random() - 0.5) * 400;
+    starPositions[i3 + 2] = (Math.random() - 0.5) * 400;
+}
+
+starGeometry.setAttribute(
+    "position",
+    new THREE.BufferAttribute(starPositions, 3)
+);
+
+const starMaterial = new THREE.PointsMaterial({
+    color: 0xffffff,
+    size: 0.7,          // ขนาดจุดเล็ก ๆ
+    transparent: true,
+    opacity: 0.8,
+    depthWrite: false
+});
+
+const stars = new THREE.Points(starGeometry, starMaterial);
+scene.add(stars);
+
+        // --- Image Upload and Scattered Gallery ---
+        const imageGroup = new THREE.Group();
+        scene.add(imageGroup);
+        // Hide initial gallery
+        imageGroup.scale.set(0, 0, 0);
+
+        const imgWidth = 4;
+        const imgHeight = 5;
+
+        // Preload 15 provided images
+        let defaultUrls = [
+          "75049.jpg",
+          "75036.jpg",
+          "75227.jpg",
+          "75228.jpg",
+          "76511.jpg",
+          "76540.jpg",
+          "76547.jpg",
+          "76548.jpg",
+          "pic1.jpg",
+          "pic2.jpg",
+          "pic3.jpg",
+          "pic4.jpg",
+          "pic6.jpg",
+          "pic7.jpg",
+          "pic8.jpg"
+        ];
+
+        const textureLoader = new THREE.TextureLoader();
+
+        function createGallery(urls) {
+            // Remove previous images
+            while (imageGroup.children.length > 0) {
+                const child = imageGroup.children[0];
+                imageGroup.remove(child);
+            }
+
+            urls.forEach((url, i) => {
+                textureLoader.load(url, (texture) => {
+                    // Frame
+                    const frameGeo = new THREE.PlaneGeometry(imgWidth + 0.4, imgHeight + 0.4);
+                    const frameMat = new THREE.MeshBasicMaterial({ color: 0xffb6c1, side: THREE.DoubleSide }); // Pastel pink frame
+                    const frame = new THREE.Mesh(frameGeo, frameMat);
+
+                    // Image
+                    const imgGeo = new THREE.PlaneGeometry(imgWidth, imgHeight);
+                    const imgMat = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
+                    const imgMesh = new THREE.Mesh(imgGeo, imgMat);
+                    imgMesh.position.z = 0.05;
+
+                    // Fix sizing of textures to contain cover instead of stretching
+                    texture.center.set(0.5, 0.5);
+                    const imgAspect = texture.image ? texture.image.width / texture.image.height : 1;
+                    const planeAspect = imgWidth / imgHeight;
+
+                    if (imgAspect > planeAspect) {
+                        texture.repeat.set(planeAspect / imgAspect, 1);
+                    } else {
+                        texture.repeat.set(1, imgAspect / planeAspect);
+                    }
+
+                    const singleGroup = new THREE.Group();
+                    singleGroup.add(frame);
+                    singleGroup.add(imgMesh);
+
+                    // Scatter positions randomly around the space
+                    // Keeping range tight so it stays inside the heart when zoomed in
+                    const range = 25;
+                    singleGroup.position.x = (Math.random() - 0.5) * range;
+                    singleGroup.position.y = (Math.random() - 0.5) * range;
+                    singleGroup.position.z = (Math.random() - 0.5) * range;
+
+                    // Random small rotations for scattered floating inside heart effect
+                    singleGroup.rotation.x = (Math.random() - 0.5) * 0.3;
+                    singleGroup.rotation.y = (Math.random() - 0.5) * Math.PI;
+                    singleGroup.rotation.z = (Math.random() - 0.5) * 0.2;
+
+                    imageGroup.add(singleGroup);
+                });
+            });
+        }
+
+        // Init with default
+        createGallery(defaultUrls);
+
+        // No manual map upload needed anymore
+
+        // --- Interaction Logic (Zoom Check) ---
+        const state = { progress: 0 };
+        let isZoomedIn = false;
+        const zoomThreshold = 20; // The camera distance at which it transitions
+
+        function updateShapeState() {
+            const distance = controls.target.distanceTo(camera.position);
+
+            if (distance < zoomThreshold && !isZoomedIn) {
+                // Trigger transition to Scattered shape (Zoomed in)
+                isZoomedIn = true;
+
+                // Show scattered image group IMMEDIATELY
+                imageGroup.scale.set(0, 0, 0); // start small
+                gsap.to(imageGroup.scale, { x: 1, y: 1, z: 1, duration: 0.8, ease: "back.out(1)" }); // pop instantly
+
+                // Tween particles from Heart to Scattered Cloud
+                gsap.to(state, {
+                    progress: 1,
+                    duration: 2.5,
+                    ease: "power3.inOut",
+                    onUpdate: () => {
+                        const positions = geometry.attributes.position.array;
+                        for (let i = 0; i < particleCount; i++) {
+                            const idx = i * 3;
+                            positions[idx] = heartPositions[idx] + (scatteredPositions[idx] - heartPositions[idx]) * state.progress;
+                            positions[idx + 1] = heartPositions[idx + 1] + (scatteredPositions[idx + 1] - heartPositions[idx + 1]) * state.progress;
+                            positions[idx + 2] = heartPositions[idx + 2] + (scatteredPositions[idx + 2] - heartPositions[idx + 2]) * state.progress;
+                        }
+                        geometry.attributes.position.needsUpdate = true;
+                    }
+                });
+
+                controls.autoRotateSpeed = 0.5;
+
+            } else if (distance >= zoomThreshold && isZoomedIn) {
+                // Trigger transition back to Heart (Zoomed out)
+                isZoomedIn = false;
+
+                // Tween particles back from Scattered Cloud to Heart
+                gsap.to(state, {
+                    progress: 0,
+                    duration: 2.5,
+                    ease: "power3.inOut",
+                    onUpdate: () => {
+                        const positions = geometry.attributes.position.array;
+                        for (let i = 0; i < particleCount; i++) {
+                            const idx = i * 3;
+                            positions[idx] = heartPositions[idx] + (scatteredPositions[idx] - heartPositions[idx]) * state.progress;
+                            positions[idx + 1] = heartPositions[idx + 1] + (scatteredPositions[idx + 1] - heartPositions[idx + 1]) * state.progress;
+                            positions[idx + 2] = heartPositions[idx + 2] + (scatteredPositions[idx + 2] - heartPositions[idx + 2]) * state.progress;
+                        }
+                        geometry.attributes.position.needsUpdate = true;
+                    }
+                });
+
+                // Hide image group
+                gsap.to(imageGroup.scale, { x: 0, y: 0, z: 0, duration: 1.0, ease: "power2.in" });
+                controls.autoRotateSpeed = 1.0;
+            }
+        }
+
+        controls.addEventListener('change', updateShapeState);
+        // Stop auto rotation when user drags around to look
+        controls.addEventListener('start', () => { controls.autoRotate = false; });
+
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const elapsedTime = clock.getElapsedTime();
+            if (particleMaterial.uniforms) {
+                particleMaterial.uniforms.time.value = elapsedTime;
+            }
+
+            // Slowly rotate the particle system
+            particleSystem.rotation.y = elapsedTime * 0.1;
+
+            stars.rotation.y = elapsedTime * 0.02;
+stars.rotation.x = elapsedTime * 0.01;
+
+            // Optional: gently float the scattered images
+            if (isZoomedIn) {
+                imageGroup.children.forEach((child, i) => {
+                    child.position.y += Math.sin(elapsedTime * 2 + i) * 0.005;
+                });
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+        
+
+    </script>
+</body>
+
+</html>
